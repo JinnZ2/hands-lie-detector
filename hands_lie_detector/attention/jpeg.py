@@ -14,18 +14,18 @@ Refuses (UnsupportedImage, coordinates-only named): arithmetic coding
 12-bit samples, 2 or 4 components (CMYK/YCCK), truncated or malformed streams.
 
 Declared choices, logged in Frame.bounds so a reader knows what ran:
-    idct              float separable 8x8 (exact DCT-III), rounded, clamped 0-255
+    idct              integer "islow", the libjpeg default (jidctint.c port)
     chroma_upsampling 2x1 and 2x2 (4:2:2, 4:2:0): triangular, as libjpeg's
                       default; other ratios: box replication. The method
                       used is logged; tests/test_jpeg.py states the tolerance.
-    colour            JFIF YCbCr -> RGB (ITU-R BT.601 full range)
-Speed: pure Python, about 4 s for 1600x1200 here (2026-12-04); a 12 MP phone
-frame takes tens of seconds. --small downsamples after the full decode.
+    colour            JFIF YCbCr -> RGB (BT.601 full range), libjpeg's
+                      fixed-point tables (jdcolor.c)
+Speed: pure Python, about 3 s for 1600x1200 and 21 s for 4032x3024 here
+(2026-12-04); a 12 MP Frame holds 12 M tuples (~1.4 GB resident). --small downsamples after the full decode.
 The decoded pixels are an instrument reading of the file, not the scene: a JPEG
 already carries the encoder's quantisation; that loss is upstream of this module.
 """
 
-import math
 import struct
 
 _ZIGZAG = [
@@ -34,10 +34,6 @@ _ZIGZAG = [
     35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
     58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ]
-
-# C[x][u] = c(u)/2 * cos((2x+1) u pi / 16)
-_C = [[(math.sqrt(0.5) if u == 0 else 1.0) * 0.5 * math.cos((2 * x + 1) * u * math.pi / 16)
-       for u in range(8)] for x in range(8)]
 
 _ALT = ("convert to PNG or PPM, or run coordinates-only mode (--size W H), "
         "where the physics layer reads UNMEASURED")
@@ -52,62 +48,102 @@ def _fail(msg):
 
 
 class _Huff:
-    __slots__ = ("lookup",)
+    __slots__ = ("lookup", "fast")
 
     def __init__(self, counts, symbols):
-        # canonical Huffman: (length, code) -> symbol
+        # canonical Huffman: (length, code) -> symbol; fast[9-bit prefix] = (length, symbol)
         self.lookup = {}
+        self.fast = [None] * 512
         code, k = 0, 0
         for length in range(1, 17):
             for _ in range(counts[length - 1]):
-                self.lookup[(length, code)] = symbols[k]
+                sym = symbols[k]
+                self.lookup[(length, code)] = sym
+                if length <= 9:
+                    lo = code << (9 - length)
+                    for j in range(lo, lo + (1 << (9 - length))):
+                        self.fast[j] = (length, sym)
                 k += 1
                 code += 1
             code <<= 1
 
 
 class _Bits:
-    """Entropy-coded segment reader: byte stuffing (FF00) removed, stops at markers."""
-    __slots__ = ("d", "p", "acc", "n", "marker")
+    """Entropy-coded segment reader.
+
+    The segment is de-stuffed once (FF00 -> FF) up to the first non-RST marker;
+    RSTn positions are kept as byte offsets into the de-stuffed stream. Bits are
+    read through an integer window; past the segment end the window is padded
+    with zeros (as libjpeg does), and a file that ends with no marker fails on
+    the missing EOI.
+    """
+    __slots__ = ("s", "p", "acc", "n", "rst", "end")
 
     def __init__(self, data, pos):
-        self.d, self.p, self.acc, self.n, self.marker = data, pos, 0, 0, None
-
-    def _byte(self):
-        if self.marker is not None:
-            return 0                       # past a marker: pad with zeros
-        if self.p >= len(self.d):
-            _fail("truncated in entropy-coded data")
-        b = self.d[self.p]
-        if b == 0xFF:
-            nb = self.d[self.p + 1] if self.p + 1 < len(self.d) else None
+        out = bytearray()
+        rst = []
+        n = len(data)
+        i = pos
+        while True:
+            j = data.find(b"\xff", i)
+            if j < 0 or j + 1 >= n:
+                out += data[i:]
+                i = n
+                break
+            out += data[i:j]
+            nb = data[j + 1]
             if nb == 0x00:
-                self.p += 2
-                return 0xFF
-            self.marker = nb
-            return 0
-        self.p += 1
-        return b
+                out.append(0xFF)
+                i = j + 2
+            elif 0xD0 <= nb <= 0xD7:
+                rst.append(len(out))
+                i = j + 2
+            elif nb == 0xFF:
+                i = j + 1                  # fill byte before a marker
+            else:
+                i = j
+                break
+        self.s, self.p, self.acc, self.n, self.rst, self.end = bytes(out), 0, 0, 0, rst, i
+
+    def _fill(self, k):
+        s, p, acc, n = self.s, self.p, self.acc, self.n
+        while n < k:
+            acc = (acc << 8) | (s[p] if p < len(s) else 0)
+            p += 1
+            n += 8
+        self.p, self.acc, self.n = p, acc, n
 
     def bit(self):
-        if self.n == 0:
-            self.acc, self.n = self._byte(), 8
+        if self.n < 1:
+            self._fill(1)
         self.n -= 1
         return (self.acc >> self.n) & 1
 
     def bits(self, k):
-        v = 0
-        for _ in range(k):
-            v = (v << 1) | self.bit()
+        if k == 0:
+            return 0
+        if self.n < k:
+            self._fill(k)
+        self.n -= k
+        v = (self.acc >> self.n) & ((1 << k) - 1)
+        self.acc &= (1 << self.n) - 1
         return v
 
     def decode(self, h):
-        code = 0
+        if self.n < 16:
+            self._fill(16)
+        n = self.n
+        e = h.fast[(self.acc >> (n - 9)) & 511]
+        if e is not None:
+            self.n = n - e[0]
+            self.acc &= (1 << self.n) - 1
+            return e[1]
         lk = h.lookup
-        for length in range(1, 17):
-            code = (code << 1) | self.bit()
-            s = lk.get((length, code))
+        for length in range(10, 17):
+            s = lk.get((length, (self.acc >> (n - length)) & ((1 << length) - 1)))
             if s is not None:
+                self.n = n - length
+                self.acc &= (1 << self.n) - 1
                 return s
         _fail("bad Huffman code")
 
@@ -118,28 +154,17 @@ class _Bits:
         return v if v >= (1 << (s - 1)) else v - (1 << s) + 1
 
     def reset(self):
-        """At a restart interval: drop partial byte, expect RSTn, step past it."""
-        self.n = 0
-        if self.marker is None:
-            # skip fill bytes up to the marker
-            while self.p < len(self.d) - 1 and not (self.d[self.p] == 0xFF and self.d[self.p + 1] != 0):
-                self.p += 1
-            if self.p >= len(self.d) - 1:
-                _fail("restart marker missing")
-            self.marker = self.d[self.p + 1]
-        if not 0xD0 <= self.marker <= 0xD7:
-            _fail(f"expected RSTn, found marker FF{self.marker:02X}")
-        self.p += 2
-        self.marker = None
+        """At a restart interval: drop the partial byte, step to the next RSTn boundary."""
+        consumed = self.p - (self.n >> 3)
+        for b in self.rst:
+            if b >= consumed:
+                self.p, self.acc, self.n = b, 0, 0
+                return
+        _fail("restart marker missing")
 
     def end_pos(self):
-        """Position of the next marker after the scan."""
-        p = self.p
-        while p < len(self.d) - 1:
-            if self.d[p] == 0xFF and self.d[p + 1] not in (0x00,) and not 0xD0 <= self.d[p + 1] <= 0xD7:
-                return p
-            p += 1
-        return len(self.d)
+        """Position of the marker that ended the scan."""
+        return self.end
 
 
 class _Comp:
@@ -177,33 +202,69 @@ def _exif_orientation(seg):
     return None
 
 
+# libjpeg jidctint.c ("islow") constants, CONST_BITS 13, PASS1_BITS 2
+_F0298, _F0390, _F0541, _F0765 = 2446, 3196, 4433, 6270
+_F0899, _F1175, _F1501, _F1847 = 7373, 9633, 12299, 15137
+_F1961, _F2053, _F2562, _F3072 = 16069, 16819, 20995, 25172
+
+
+def _idct_1d(i0, i1, i2, i3, i4, i5, i6, i7):
+    """One 8-point pass of libjpeg's integer islow IDCT, before descale.
+    Returns the 8 outputs scaled by 2**13 (even/odd butterfly as in jidctint.c)."""
+    z1 = (i2 + i6) * _F0541
+    t2 = z1 - i6 * _F1847
+    t3 = z1 + i2 * _F0765
+    t0 = (i0 + i4) << 13
+    t1 = (i0 - i4) << 13
+    t10, t13, t11, t12 = t0 + t3, t0 - t3, t1 + t2, t1 - t2
+    a0, a1, a2, a3 = i7, i5, i3, i1
+    z1, z2, z3, z4 = a0 + a3, a1 + a2, a0 + a2, a1 + a3
+    z5 = (z3 + z4) * _F1175
+    a0 *= _F0298; a1 *= _F2053; a2 *= _F3072; a3 *= _F1501
+    z1 *= -_F0899; z2 *= -_F2562; z3 = z3 * -_F1961 + z5; z4 = z4 * -_F0390 + z5
+    a0 += z1 + z3; a1 += z2 + z4; a2 += z2 + z3; a3 += z1 + z4
+    return (t10 + a3, t11 + a2, t12 + a1, t13 + a0, t13 - a0, t12 - a1, t11 - a2, t10 - a3)
+
+
 def _idct_block(blk, q):
-    """Dequantise + 8x8 inverse DCT; returns 64 level-shifted samples (row-major)."""
+    """Dequantise + 8x8 inverse DCT, integer, matching libjpeg's islow method
+    (jidctint.c): columns then rows, PASS1_BITS 2, results +128 and clamped."""
     f = [blk[i] * q[i] for i in range(64)]
-    tmp = [0.0] * 64
-    C = _C
-    for y in range(8):                     # columns u -> rows: transform each row (v index)
-        r = f[y * 8:y * 8 + 8]
-        if not any(r[1:]):
-            dc = r[0] * C[0][0]
-            for x in range(8):
-                tmp[y * 8 + x] = dc
+    ws = [0] * 64
+    for c in range(8):
+        col = f[c::8]
+        if not any(col[1:]):
+            d = col[0] << 2
+            for r in range(8):
+                ws[r * 8 + c] = d
             continue
-        for x in range(8):
-            cx = C[x]
-            tmp[y * 8 + x] = (r[0] * cx[0] + r[1] * cx[1] + r[2] * cx[2] + r[3] * cx[3] +
-                              r[4] * cx[4] + r[5] * cx[5] + r[6] * cx[6] + r[7] * cx[7])
+        o = _idct_1d(*col)
+        for r in range(8):
+            ws[r * 8 + c] = (o[r] + 1024) >> 11          # DESCALE(x, 13-2)
     out = [0] * 64
-    for x in range(8):
-        c0, c1, c2, c3, c4, c5, c6, c7 = (tmp[x], tmp[8 + x], tmp[16 + x], tmp[24 + x],
-                                          tmp[32 + x], tmp[40 + x], tmp[48 + x], tmp[56 + x])
-        for y in range(8):
-            cy = C[y]
-            v = (c0 * cy[0] + c1 * cy[1] + c2 * cy[2] + c3 * cy[3] +
-                 c4 * cy[4] + c5 * cy[5] + c6 * cy[6] + c7 * cy[7]) + 128.0
-            v = int(v + 0.5) if v >= 0 else 0
-            out[y * 8 + x] = 255 if v > 255 else v
+    for r in range(8):
+        row = ws[r * 8:r * 8 + 8]
+        if not any(row[1:]):
+            v = ((row[0] + 16) >> 5) + 128               # DESCALE(x, 2+3)
+            v = 0 if v < 0 else 255 if v > 255 else v
+            out[r * 8:r * 8 + 8] = [v] * 8
+            continue
+        o = _idct_1d(*row)
+        for x in range(8):
+            v = ((o[x] + 131072) >> 18) + 128            # DESCALE(x, 13+2+3)
+            out[r * 8 + x] = 0 if v < 0 else 255 if v > 255 else v
     return out
+
+
+# libjpeg jdcolor.c YCbCr->RGB tables (SCALEBITS 16)
+def _fix(x):
+    return int(x * 65536 + 0.5)
+
+
+_CR_R = [(_fix(1.40200) * (i - 128) + 32768) >> 16 for i in range(256)]
+_CB_B = [(_fix(1.77200) * (i - 128) + 32768) >> 16 for i in range(256)]
+_CR_G = [-_fix(0.71414) * (i - 128) for i in range(256)]
+_CB_G = [-_fix(0.34414) * (i - 128) + 32768 for i in range(256)]
 
 
 def _orient(w, h, rgb, o):
@@ -299,7 +360,7 @@ def decode_jpeg(data):
         while p < n and data[p] == 0xFF:
             p += 1
         if p >= n:
-            _fail("ended without EOI")
+            _fail("ended without EOI (truncated)")
         m = data[p]
         p += 1
         if m == 0xD9:                      # EOI
@@ -441,17 +502,15 @@ def decode_jpeg(data):
             for x in range(fw):
                 Y, cb, cr = a[x], b_[x], c_[x]
                 if transform:
-                    cb -= 128; cr -= 128
-                    r = Y + 1.402 * cr
-                    g = Y - 0.344136 * cb - 0.714136 * cr
-                    b = Y + 1.772 * cb
-                    r = 0 if r < 0 else 255 if r > 255 else int(r + 0.5)
-                    g = 0 if g < 0 else 255 if g > 255 else int(g + 0.5)
-                    b = 0 if b < 0 else 255 if b > 255 else int(b + 0.5)
-                    rgb.append((r, g, b))
+                    r = Y + _CR_R[cr]
+                    g = Y + ((_CB_G[cb] + _CR_G[cr]) >> 16)
+                    b = Y + _CB_B[cb]
+                    rgb.append((0 if r < 0 else 255 if r > 255 else r,
+                                0 if g < 0 else 255 if g > 255 else g,
+                                0 if b < 0 else 255 if b > 255 else b))
                 else:
                     rgb.append((Y, cb, cr))
-        colour = "YCbCr->RGB (BT.601 full range)" if transform else "RGB (Adobe transform 0)"
+        colour = "YCbCr->RGB (BT.601 full range, libjpeg fixed-point)" if transform else "RGB (Adobe transform 0)"
         ups = ", ".join(sorted(set(m for m in methods if m != "none")) or ["none"])
     w, h, rgb = _orient(fw, fh, rgb, orientation)
     sub = "x".join(f"{c.h}{c.v}" for c in comps)
@@ -464,7 +523,7 @@ def decode_jpeg(data):
         "jpeg_exif_orientation": orientation,
         "jpeg_orientation_applied": orientation not in (None, 1),
         "jpeg_stored_size": [fw, fh],
-        "jpeg_idct": "float separable 8x8, rounded, clamped",
+        "jpeg_idct": "integer islow (libjpeg jidctint.c)",
         "jpeg_chroma_upsampling": ups,
     }
     return w, h, rgb, extra

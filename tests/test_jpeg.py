@@ -41,7 +41,7 @@ class FixturesAreWhatTheManifestSays(unittest.TestCase):
 
     def test_reference_decoder_is_named(self):
         self.assertIn("libjpeg", MAN["reference_decoder"])
-        self.assertEqual(TOL, 3)
+        self.assertEqual(TOL, 0)
 
 
 class MatchesReference(unittest.TestCase):

@@ -1,7 +1,7 @@
 {
  "reference_decoder": "Pillow 13.0.0 / libjpeg-turbo 3.2.0",
  "reference_rule": "libjpeg default decode (fancy upsampling, islow IDCT), EXIF orientation applied with ImageOps.exif_transpose; stored as binary PPM",
- "tolerance_max_abs_per_channel": 3,
+ "tolerance_max_abs_per_channel": 0,
  "files": {
   "gray_baseline": {
    "jpg_sha256": "027f2b6f6fa13bd328e1def148989bc6eddcf2622756828bd51c6b684485db17",
@@ -75,5 +75,6 @@
    "jpg_sha256": "18410443503d0fb7dd0c20853bd525fa741958044669ab07880a10b768cd7465",
    "expect": "refused: 4 components"
   }
- }
+ },
+ "tolerance_note": "2026-12-04: was 3 with a float IDCT; jpeg.py now ports libjpeg islow IDCT and jdcolor fixed-point tables, and every fixture matches the reference exactly, so the gate is 0 (bit-exact against the named reference)."
 }

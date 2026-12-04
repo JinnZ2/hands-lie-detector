@@ -359,10 +359,10 @@ trainer.fit("data/images", "data/labels.csv", epochs=30)
 - Zero external dependencies. Companion to `attention-as-sensor.md`; PROPOSED.
 - `image.load` decodes 8-bit non-interlaced PNG, P6/P3 PPM, and JPEG via
   `jpeg.py` (baseline + progressive Huffman, 8-bit, gray/YCbCr/RGB, any
-  sampling, restart markers, EXIF orientation applied; 2x1/2x2 chroma use
-  libjpeg's triangular upsampling; choices logged in `bounds`). Gate:
+  sampling, restart markers, EXIF orientation applied; libjpeg islow IDCT,
+  fixed-point colour and 2x1/2x2 triangular upsampling ported; choices logged in `bounds`). Gate:
   `tests/test_jpeg.py`, fixtures vs libjpeg-turbo reference decodes, max abs
-  diff <= 3 per channel (MANIFEST.json). Arithmetic/lossless/hierarchical/
+  diff 0 per channel, bit-exact (MANIFEST.json). Arithmetic/lossless/hierarchical/
   12-bit/CMYK JPEG and HEIC raise `UnsupportedImage` naming coordinates-only mode, where every
   physics reading is UNMEASURED and every cell NOT_EVALUABLE. `input_mode` is
   stated in every result.
