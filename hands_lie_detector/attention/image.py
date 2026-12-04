@@ -1,7 +1,7 @@
 """
 Image input for the attention-as-sensor probe. Stdlib only.
 
-The standard library has no JPEG or HEIC decoder. This module decodes two
+The standard library has no JPEG or HEIC decoder. This module decodes three
 formats and refuses the rest:
 
     PNG   8-bit, non-interlaced, colour types 0 (gray), 2 (RGB), 3 (palette),
@@ -9,16 +9,23 @@ formats and refuses the rest:
           Alpha is dropped (logged in bounds). 16-bit and interlaced PNG are
           refused, not converted.
     PPM   P6 (binary) and P3 (ASCII), maxval up to 255.
+    JPEG  baseline and progressive, Huffman, 8-bit, gray or YCbCr/RGB, any
+          sampling, restart markers, EXIF orientation applied (jpeg.py; its
+          declared choices are logged in bounds). Arithmetic, lossless,
+          hierarchical, 12-bit and CMYK JPEG are refused.
 
-A JPEG or HEIC frame is refused by its magic bytes, with the alternative named:
-coordinates-only mode, where regions are logged by pixel coordinates and the
-physics layer reads UNMEASURED. `Frame.input_mode` states which mode ran.
+A HEIC frame is refused by its magic bytes (HEVC is out of stdlib reach), and so
+is any JPEG jpeg.py does not decode, with the alternative named: coordinates-only
+mode, where regions are logged by pixel coordinates and the physics layer reads
+UNMEASURED. `Frame.input_mode` states which mode ran.
 """
 
 import hashlib
 import struct
 import zlib
 from dataclasses import dataclass, field
+
+from . import jpeg as _jpeg
 
 
 class UnsupportedImage(ValueError):
@@ -31,7 +38,7 @@ class Frame:
     height: int
     rgb: list            # row-major list of (r, g, b) tuples, 0-255; empty in coordinates mode
     sha256: str          # of the file bytes as supplied (never of a re-encoding)
-    input_mode: str      # "decoded:PNG" | "decoded:PPM" | "coordinates_only"
+    input_mode: str      # "decoded:PNG" | "decoded:PPM" | "decoded:JPEG" | "coordinates_only"
     bounds: dict = field(default_factory=dict)
 
     def pixel(self, x, y):
@@ -43,15 +50,10 @@ class Frame:
 
 
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
-_REFUSED = {
-    b"\xff\xd8\xff": "JPEG",
-}
+_JPEG_SOI = b"\xff\xd8\xff"
 
 
 def _sniff(data):
-    for magic, name in _REFUSED.items():
-        if data.startswith(magic):
-            return name
     if len(data) > 12 and data[4:8] == b"ftyp" and data[8:12] in (
             b"heic", b"heix", b"hevc", b"heim", b"heis", b"mif1", b"msf1", b"avif"):
         return "HEIC/HEIF"
@@ -170,17 +172,27 @@ def load(path):
     refused = _sniff(data)
     if refused:
         raise UnsupportedImage(
-            f"{refused} is not decoded (standard library has no {refused} decoder). "
+            f"{refused} is not decoded (no stdlib {refused} decoder; HEVC is out of reach). "
             f"Convert to PNG or PPM, or run coordinates-only mode (--size W H), where "
             f"the physics layer reads UNMEASURED")
     if data.startswith(_PNG_SIG):
         w, h, rgb, extra = decode_png(data)
         mode = "decoded:PNG"
+    elif data.startswith(_JPEG_SOI):
+        try:
+            w, h, rgb, extra = _jpeg.decode_jpeg(data)
+        except _jpeg.JPEGError as e:
+            raise UnsupportedImage(str(e)) from None
+        except (IndexError, struct.error) as e:
+            raise UnsupportedImage(f"JPEG malformed ({e}); convert to PNG or PPM, or run "
+                                   f"coordinates-only mode (--size W H), where the physics "
+                                   f"layer reads UNMEASURED") from None
+        mode = "decoded:JPEG"
     elif data[:2] in (b"P6", b"P3"):
         w, h, rgb, extra = decode_ppm(data)
         mode = "decoded:PPM"
     else:
-        raise UnsupportedImage("unrecognised image format: give PNG or PPM, or use --size W H")
+        raise UnsupportedImage("unrecognised image format: give PNG, PPM or JPEG, or use --size W H")
     return Frame(w, h, rgb, sha, mode, {"decoded_size": [w, h], **extra})
 
 

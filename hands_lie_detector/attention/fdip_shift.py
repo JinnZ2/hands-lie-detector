@@ -25,7 +25,7 @@ Transforms:
   quantize_6bit / quantize_4bit / quantize_2bit   keep the top N bits
   reencode_png         write a PNG (zlib, filter 0) and decode it with image.py
   reencode_ppm_maxval15  write a P6 with maxval 15 and decode it
-  reencode_jpeg        NOT_AVAILABLE: the standard library has no JPEG codec
+  reencode_jpeg        NOT_AVAILABLE: no stdlib JPEG encoder (image.py decodes JPEG; encoding is not built)
 
 Shift per feature = after - before, and relative shift = shift / before
 (None when before is 0: a relative change from zero is not a number).
@@ -157,7 +157,7 @@ TRANSFORMS = {
     "reencode_ppm_maxval15": reencode_ppm_maxval15,
     "reencode_jpeg": None,
 }
-NOT_AVAILABLE = {"reencode_jpeg": "the Python standard library has no JPEG codec"}
+NOT_AVAILABLE = {"reencode_jpeg": "no stdlib JPEG encoder; image.py decodes JPEG, encoding is not built"}
 
 
 def shift(before, after):
