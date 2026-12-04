@@ -13,7 +13,7 @@ from .run import render, run
 def main(argv=None):
     p = argparse.ArgumentParser(description="attention-as-sensor (PROPOSED): readings, no interpretation")
     src = p.add_mutually_exclusive_group(required=True)
-    src.add_argument("--image", help="PNG or PPM; JPEG/HEIC are refused (use --size)")
+    src.add_argument("--image", help="PNG, PPM or JPEG; HEIC is refused (use --size)")
     src.add_argument("--size", nargs=2, type=int, metavar=("W", "H"),
                      help="coordinates-only mode: no pixels; physics reads UNMEASURED")
     p.add_argument("--image-sha256", help="coordinates-only: the frame's sha256, to check logs against")

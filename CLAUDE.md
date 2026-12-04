@@ -38,7 +38,7 @@ hands-lie-detector/
 │   │   ├── contrast.py           # Map states; concentration, NOT skill
 │   │   └── capture.py            # Five positions; the raking-light protocol
 │   ├── attention/                # Pure Python — no dependencies (PROPOSED)
-│   │   ├── image.py              # PNG/PPM decode; JPEG/HEIC refused → coordinates-only
+│   │   ├── image.py              # PNG/PPM/JPEG decode (jpeg.py); HEIC refused → coordinates-only
 │   │   ├── log.py                # Observer logs, before any task prompt; never merged
 │   │   ├── check.py              # Check a stored log; prompted kind never a probe
 │   │   ├── frames.py             # Frame record; sha256 only from a decoded file
@@ -197,8 +197,8 @@ trainer.fit("data/images", "data/labels.csv", epochs=30)
   diffuse, and transmission (backlit frames only, as path opacity). Each cell
   is labelled CALIBRATED_POINTER, BIAS, BLIND_SPOT or NEITHER, against
   random-region and shuffled-order controls. Divergence across observers is
-  reported per cell. PNG/PPM only; JPEG and HEIC are refused for coordinates-only
-  mode. Backlit frames stay on device. Built and tested on constructed images
+  reported per cell. PNG/PPM/JPEG; HEIC (and any JPEG jpeg.py does not decode)
+  is refused for coordinates-only mode. Backlit frames stay on device. Built and tested on constructed images
   only; readings, no interpretation.
 - **REFERENCES/attention_as_sensor.md** — PROPOSED pointer list for
   attention-as-sensor: FDIP-NET (PRESS_RELEASE; cross-dataset figures CARRIED
@@ -357,8 +357,13 @@ trainer.fit("data/images", "data/labels.csv", epochs=30)
 
 ### Attention-as-sensor (`hands_lie_detector.attention`)
 - Zero external dependencies. Companion to `attention-as-sensor.md`; PROPOSED.
-- `image.load` decodes 8-bit non-interlaced PNG and P6/P3 PPM only. JPEG and
-  HEIC raise `UnsupportedImage` naming coordinates-only mode, where every
+- `image.load` decodes 8-bit non-interlaced PNG, P6/P3 PPM, and JPEG via
+  `jpeg.py` (baseline + progressive Huffman, 8-bit, gray/YCbCr/RGB, any
+  sampling, restart markers, EXIF orientation applied; libjpeg islow IDCT,
+  fixed-point colour and 2x1/2x2 triangular upsampling ported; choices logged in `bounds`). Gate:
+  `tests/test_jpeg.py`, fixtures vs libjpeg-turbo reference decodes, max abs
+  diff 0 per channel, bit-exact (MANIFEST.json). Arithmetic/lossless/hierarchical/
+  12-bit/CMYK JPEG and HEIC raise `UnsupportedImage` naming coordinates-only mode, where every
   physics reading is UNMEASURED and every cell NOT_EVALUABLE. `input_mode` is
   stated in every result.
 - `log.validate` refuses a log without `before_task_prompt: true`, with ranks out

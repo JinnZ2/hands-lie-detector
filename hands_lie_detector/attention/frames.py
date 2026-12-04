@@ -9,8 +9,7 @@ Rules:
 - A log's `frame_label` must name a frame in the record, and its `log_kind`
   must be one the frame allows (a frame marked prompted-only takes no free log).
 - `image_sha256` is filled only from a file the decoder actually decoded, and
-  `image_sha256_source` logs which format that was (PNG, PPM, or JPEG once the
-  decoder handles JPEG). A file the decoder refuses gives no hash here.
+  `image_sha256_source` logs which format that was (PNG, PPM or JPEG). A file the decoder refuses gives no hash here.
 - `fill` writes the hash into the frame record and into every log in the same
   folder carrying that frame_label; it refuses to overwrite a different hash.
 - `backlit: true` frames: the physics run stays on device (backlit-transmission.md,

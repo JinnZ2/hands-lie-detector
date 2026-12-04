@@ -39,13 +39,15 @@ CONSTRAINTS
   bounds logged · observer slots null · --small
 ```
 
+2026-12-04 note: the JPEG half of the first constraint no longer holds; `jpeg.py` decodes JPEG (see the input row). HEIC is still refused.
+
 ---
 
 ## What was built, step by step
 
 | Step | Module | What it does |
 |---|---|---|
-| input | `image.py` | Decodes **PNG** and **PPM**. PNG must be 8-bit and non-interlaced, any colour type, with zlib, filters 0–4 and CRC checked. PPM must be P6 or P3. Refuses JPEG and HEIC by magic bytes and names the alternative: **coordinates-only** mode (`--size W H`), where regions are logged by pixel coordinates and the physics layer reads UNMEASURED. Every result carries `input_mode` (`decoded:PNG`, `decoded:PPM` or `coordinates_only`). |
+| input | `image.py` | Decodes **PNG** and **PPM**. PNG must be 8-bit and non-interlaced, any colour type, with zlib, filters 0–4 and CRC checked. PPM must be P6 or P3. Decodes **JPEG** through `jpeg.py` (baseline and progressive, Huffman, 8-bit, gray/YCbCr/RGB, any sampling, restart markers, EXIF orientation applied; libjpeg islow IDCT, fixed-point colour and 2x1/2x2 triangular upsampling ported; every choice logged in `bounds`), gated in `tests/test_jpeg.py` against libjpeg-turbo reference decodes bit-exact (max abs diff 0 per channel). Refuses HEIC by magic bytes, and any JPEG `jpeg.py` does not decode (arithmetic, lossless, hierarchical, 12-bit, CMYK, truncated), and names the alternative: **coordinates-only** mode (`--size W H`), where regions are logged by pixel coordinates and the physics layer reads UNMEASURED. Every result carries `input_mode` (`decoded:PNG`, `decoded:PPM`, `decoded:JPEG` or `coordinates_only`). |
 | 1 | `log.py` | One log per observer per image. A log is refused unless `before_task_prompt` is true. Entries carry a rank (1..n in listing order), what was noticed, and a region `[x0, y0, x1, y1]` or `null` (unmapped, counted, never placed). Logs are **never merged**: `ObserverLogs` refuses a second log for an observer it holds, and no function combines entries across observers. Observer slots (`claude`, `other_models`, `human`) are null until a log fills them. A second kind, `log_kind` "prompted" (`before_task_prompt` false), is stored and validated (`validate_stored`, `check.py`) for later comparison and is **never** a probe: `validate`, `ObserverLogs`, run and sweep refuse it. Optional `per_photo_order` (RESOLVED / UNRESOLVED) is passed through to the run output. |
 | 2 | `physics.py` | Per region, from pixel values only: mean luminance gradient; edge strength (the share of pixels on a light-mass boundary); specular and diffuse shares; transmission as mean R / mean B. Transmission is read only on a frame declared backlit, where it is **path opacity** (`backlit-transmission.md`), and is NOT_APPLICABLE otherwise. |
 | 3 | `maps.py` | Per observer, each landing's edge strength. Two seeded controls: the same regions placed at random (statistic: mean edge strength, with the share of random draws that reach it), and the listing order shuffled (statistic: Spearman rank correlation of order against edge strength, with the share of shuffles that reach its absolute value). |
@@ -105,7 +107,7 @@ The sweep has been run only on constructed images in the tests. A ramp whose gra
 
 - **First real run: pending.** No PNG and no completed log have arrived.
 - **Frame record** `attention_runs/frames.json` (operator labels): photo1 = IMG_4070, photo2 = IMG_4071 (morning pair, free and prompted logs, both backlit, so the physics run stays on device); road1 = IMG_4074, road2 = IMG_4076 (road set, shoulder-mounted, same hand; prompted logs only). `frames.py` checks every log against it: a log's `frame_label` must be in the record and its `log_kind` allowed there.
-- **`image_sha256`** is filled only by `frames fill` from a file the decoder decodes, with `image_sha256_source` naming the format (PNG now; JPEG once the decoder handles it). A hash with no source format is refused. All are null today.
+- **`image_sha256`** is filled only by `frames fill` from a file the decoder decodes, with `image_sha256_source` naming the format (PNG, PPM or JPEG; 2026-12-04: JPEG added). A hash with no source format is refused. All are null today.
 - **Claude's logs for the 2026-11-15 morning photos**, one per photo: `attention_runs/claude_2026-11-15_morning_photo1.json` and `..._photo2.json`.
   - The same 4 entries in each, CARRIED from the chat transcript, with `before_task_prompt` true (photos and greeting only).
   - `per_photo_order` UNRESOLVED: the reply covered the pair, so the order is not separable by photo.
@@ -128,7 +130,7 @@ PROPOSED, co-authored. Constructed frames only; readings, no interpretation.
 - **Transforms:** 2x2 block-mean down and nearest up; every-second-pixel down
   and nearest up; quantize to 6, 4, 2 bits; PNG write and decode (lossless,
   the null); PPM write with maxval 15 and decode. **JPEG re-encode:
-  NOT_AVAILABLE** (no codec in the standard library), logged as a row.
+  NOT_AVAILABLE** (no codec in the standard library), logged as a row. 2026-12-04: a decoder now exists (`jpeg.py`); the re-encode row stays NOT_AVAILABLE because no encoder is built.
 - **Logged per frame and transform:** before, after, shift, and shift / before
   (none where before is 0).
 - **Choices not in the request:** the frames; the odd-column edge, added

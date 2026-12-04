@@ -1,0 +1,80 @@
+{
+ "reference_decoder": "Pillow 13.0.0 / libjpeg-turbo 3.2.0",
+ "reference_rule": "libjpeg default decode (fancy upsampling, islow IDCT), EXIF orientation applied with ImageOps.exif_transpose; stored as binary PPM",
+ "tolerance_max_abs_per_channel": 0,
+ "files": {
+  "gray_baseline": {
+   "jpg_sha256": "027f2b6f6fa13bd328e1def148989bc6eddcf2622756828bd51c6b684485db17",
+   "ref_sha256": "b63a299e46106c6b9a9b010125ed30930f2b01d51a56d8db4d25424a70ca38f1",
+   "encoder_args": {
+    "quality": 90
+   }
+  },
+  "gray_progressive": {
+   "jpg_sha256": "6147f348dd0d42069672045cc822df3d9944785f415e27023846a35d6fdc3932",
+   "ref_sha256": "b63a299e46106c6b9a9b010125ed30930f2b01d51a56d8db4d25424a70ca38f1",
+   "encoder_args": {
+    "quality": 90,
+    "progressive": true
+   }
+  },
+  "ycc444_baseline": {
+   "jpg_sha256": "d3e37abd641f2f15d4ce88284d1206cbbb7ce13ddbfaf723d56e559fd5e0749d",
+   "ref_sha256": "e60c2ddc2d7f546f1cda758a7a7289988c536304c4f6b7e8677f7ca4c4e2e493",
+   "encoder_args": {
+    "quality": 85,
+    "subsampling": 0
+   }
+  },
+  "ycc422_baseline_rst2": {
+   "jpg_sha256": "3437d548bdfdd7463192cf00da630af6bfde207b3903087343ce78254afd4efb",
+   "ref_sha256": "7b8294cca87a789b143ebc08493a5820d6bfbcc112bb593a45143c96f40aa41f",
+   "encoder_args": {
+    "quality": 85,
+    "subsampling": 1,
+    "restart_marker_blocks": 2
+   }
+  },
+  "ycc420_progressive": {
+   "jpg_sha256": "b2dc3f8fb2b2a56cb66cfd5dab154ca076398d9a77c66211ebf17ab5d1f1e89f",
+   "ref_sha256": "ca5bd76f22e01c5fea1f37da2feb9a76954e4a9db3e183430eba7d919bf7f1bf",
+   "encoder_args": {
+    "quality": 85,
+    "subsampling": 2,
+    "progressive": true
+   }
+  },
+  "ycc420_progressive_rst1_optimized": {
+   "jpg_sha256": "3f5975d2b0f1d730ab4afc8bccfe1ab5e60d182e4942fe9a99fb686c814c603e",
+   "ref_sha256": "89cab1920b3eba875e13833a8b7d1442a96f6e8b0435d16d31aff58077767622",
+   "encoder_args": {
+    "quality": 60,
+    "subsampling": 2,
+    "progressive": true,
+    "optimize": true,
+    "restart_marker_blocks": 1
+   }
+  },
+  "ycc420_exif_orient6": {
+   "jpg_sha256": "25a7a0cee3b9bbb821d2a7ab2182fb3e950877fb0ebbd2ea4c6f56ec4520eda2",
+   "ref_sha256": "8e43ea9cd44b538f58935adfc312ccf756b91e09bc766e402bb8207cafa69867",
+   "encoder_args": {
+    "quality": 85,
+    "subsampling": 2,
+    "exif_orientation": 6
+   }
+  },
+  "ffmpeg_luma22_chroma12": {
+   "jpg_sha256": "31e16ddb21decd3fc2ba241678f8a9db39bd2b85c003df03fff41c6c56bd6ba1",
+   "ref_sha256": "4d2f24c916ac6dcf8ed6d23b425e839f6f1d5bff2c73c547add0841422314f98",
+   "encoder_args": {
+    "encoder": "ffmpeg lavfi testsrc 64x48, pix_fmt yuvj411p"
+   }
+  },
+  "refused_cmyk": {
+   "jpg_sha256": "18410443503d0fb7dd0c20853bd525fa741958044669ab07880a10b768cd7465",
+   "expect": "refused: 4 components"
+  }
+ },
+ "tolerance_note": "2026-12-04: was 3 with a float IDCT; jpeg.py now ports libjpeg islow IDCT and jdcolor fixed-point tables, and every fixture matches the reference exactly, so the gate is 0 (bit-exact against the named reference)."
+}
