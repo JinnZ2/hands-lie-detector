@@ -103,6 +103,8 @@ known-neutral patch, "thicker" and "brighter" are the same signal.
 
 This is a protocol defect, not an operator one. It should have been rule zero.
 
+Reader rule (2026-12-09): a frame with no object of known size gets proportions only and SCALE: UNKNOWN; see known_failure_cases.md, 'scale-free read'.
+
 ### What it unblocks, in order
 
 1. **Position 5 becomes repeatable**, so `ThicknessReading.measurable` can return

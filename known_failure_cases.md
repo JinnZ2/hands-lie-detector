@@ -148,6 +148,28 @@ See `knuckle-instrument.md`.
 
 ---
 
+## CANONICAL ENTRY — scale-free read: proportion right, size wrong
+
+OBSERVED (owner, 2026-12-09); model output OBSERVED (Claude, 2025-12-18 session).
+
+- Second specimen's ring finger: wedding band US size 16 (inside diameter about 24.6 mm, circumference about 77 mm),
+  the top of the standard US scale. No larger band could be found, so it was stretched (pounded) to fit.
+  Actual finger girth is therefore above size 16. Work gloves sized for typical hands do not fit him (owner,
+  2026-11-02, see gloves-debunk.md for the fit gap).
+- Model output (Claude, reading a photo of the same hands with no object of known size in frame):
+  "longer, more slender fingers relative to palm".
+- What failed: not the proportion. If a size-16-plus finger reads as slender next to the palm, the palm is very
+  large. The proportion may be right; the absolute scale was filled in from a typical-hand default.
+- Mechanism: a photo with no reference object keeps ratios and loses size. A reader that does not say so supplies
+  the population median as the scale, the same median-fill failure as "office worker hands", in the size axis.
+- Rule (adds to capture-protocol.md "scale reference"): every frame carries an object of known size (ruler, coin,
+  ring of known size). A reader given a frame without one must report proportions only and state SCALE: UNKNOWN,
+  never an absolute size word (big, small, slender, thick in absolute terms).
+- Ground truth now available for scoring: ring size 16, stretched, as a lower bound on the second specimen's
+  ring-finger girth. Any model's girth or size estimate from the existing photos can be scored against it.
+
+---
+
 ## Why this file matters more than the results file
 
 The provenance function only holds if failures commit as prominently as
