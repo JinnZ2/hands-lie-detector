@@ -87,7 +87,7 @@ hands-lie-detector/
 ├── README.md                     # Mission statement and project premise
 ├── requirements.txt              # All dependencies
 ├── setup.py                      # Package setup with optional extras
-├── LICENSE                       # MIT License
+├── LICENSE                       # CC0 1.0 Universal
 └── CLAUDE.md                     # This file
 ```
 
